@@ -1,10 +1,15 @@
 const { REST, Routes } = require('discord.js');
-require('dotenv').config();
+const path = require('node:path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENTID;
 const guildId = process.env.SERVERID;
 const fs = require('node:fs');
-const path = require('node:path');
+
+if (!token || !clientId) {
+	console.error('[HATA] DISCORD_TOKEN veya CLIENTID bulunamadi. .env dosyasini kontrol edin.');
+	process.exit(1);
+}
 
 const commands = [];
 // Grab all the command folders from the commands directory you created earlier

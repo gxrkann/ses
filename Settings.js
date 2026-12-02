@@ -1,4 +1,5 @@
 const fs = require("fs");
+const path = require("path");
 const _ = require('lodash');
 
 /**
@@ -18,17 +19,20 @@ class Settings {
      * Loads settings from file into memory.
      */
     constructor() {
-        let file = {};
+        // SETTINGSFILE tanımlı değilse proje klasöründe makul bir varsayılan kullan.
+        this.filePath = process.env.SETTINGSFILE
+            ? path.resolve(process.cwd(), process.env.SETTINGSFILE)
+            : path.join(__dirname, 'globalserversettings', 'settings.json');
+
+        let file = '{}';
         try {
-        if (!fs.existsSync(process.env.SETTINGSFILE)) {
-            const pathPieces = process.env.SETTINGSFILE.split('/');
-            pathPieces.pop();
-            fs.mkdirSync(pathPieces.join('/'), { recursive: true });
-            fs.writeFileSync(process.env.SETTINGSFILE, '{}', 'utf8');
+        if (!fs.existsSync(this.filePath)) {
+            fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+            fs.writeFileSync(this.filePath, '{}', 'utf8');
         }
-        file = fs.readFileSync(process.env.SETTINGSFILE, 'utf8');
+        file = fs.readFileSync(this.filePath, 'utf8');
         } catch(e) {
-            console.error(`Error loading settings file from ${process.env.SETTINGSFILE}`, e.message);
+            console.error(`Error loading settings file from ${this.filePath}`, e.message);
         }
 
         try {
@@ -46,7 +50,7 @@ class Settings {
      * @private
      */
     _save() {
-        fs.writeFile(process.env.SETTINGSFILE, JSON.stringify(this.setting), 'utf8', (err) => {
+        fs.writeFile(this.filePath, JSON.stringify(this.setting), 'utf8', (err) => {
             if (err) {
                 console.error('Settings have been updated but failed to save!', err.message);
             } else {

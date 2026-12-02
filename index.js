@@ -1,9 +1,9 @@
 // Invoke necessary modules for the bot to run
 
 const { Client, Collection, Events, ActivityType, GatewayIntentBits, GuildPresences, ChannelType, EmbedBuilder, PermissionFlagsBits, PermissionsBitField, ActionRowBuilder, ButtonBuilder, ButtonStyle,  } = require('discord.js');
-require('dotenv').config();
-const fs = require('node:fs');
 const path = require('node:path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+const fs = require('node:fs');
 const { channelOwners } = require('./methods/channelowner');
 const { togglePrivate } = require('./methods/private');
 const { toggleLock } = require('./methods/locks');
@@ -12,6 +12,12 @@ const { waitingRoom } = require('./methods/waitingRoom');
 const Settings  = require('./Settings');
 const persistentVoice = require('./methods/persistentVoice');
 const token = process.env.DISCORD_TOKEN;
+
+if (!token) {
+	console.error('[HATA] DISCORD_TOKEN bulunamadi. Proje klasorunde .env dosyasi oldugundan ve icinde DISCORD_TOKEN tanimli oldugundan emin olun.');
+	console.error(`[HATA] Beklenen .env yolu: ${path.join(__dirname, '.env')}`);
+	process.exit(1);
+}
 
 const FIELD_CATERGORYID_NAME = "CATEGORYID"
 const FIELD_VOICECREATECHANNELID_NAME = "VOICECREATECHANNELID"
