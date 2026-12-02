@@ -9,8 +9,10 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@discordjs/voice": "^0.19.2",
     "discord.js": "^14.15.3",
     "dotenv": "^16.4.5",
+    "libsodium-wrappers": "^0.8.4",
     "lodash": "^4.17.21",
     "sqlite3": "^5.1.7"
   }

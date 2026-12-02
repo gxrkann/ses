@@ -37,3 +37,20 @@ SETTINGSFILE = "./globalserversettings/settings.json"
 3. You will need to run `node deploy-commands`.
 
 4. In the server, run the `/setup` command and follow its instructions.
+
+### Persistent Voice Connection
+
+The bot can stay connected to a voice channel permanently. It saves the target
+channel to a JSON file, reconnects automatically with exponential backoff when
+the connection drops, and rejoins the saved channel after a restart.
+
+- `/persistentvoice join channel:<voice channel>` – Save the channel and connect.
+- `/persistentvoice leave` – Disconnect and disable automatic reconnecting.
+- `/persistentvoice status` – Show the current connection state.
+
+The target channel is stored in `VOICESTATEFILE` (default
+`./globalserversettings/voice-state.json`). You can also set `VOICECHANNELID`
+in `.env` to define a default channel that is used on startup.
+
+> Do not use the temporary "create" channel as the persistent target; otherwise
+> the bot triggers the temporary-channel creation flow. Pick a dedicated channel.

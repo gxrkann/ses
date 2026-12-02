@@ -10,6 +10,7 @@ const { toggleLock } = require('./methods/locks');
 const { channel } = require('node:diagnostics_channel');
 const { waitingRoom } = require('./methods/waitingRoom');
 const Settings  = require('./Settings');
+const persistentVoice = require('./methods/persistentVoice');
 const token = process.env.DISCORD_TOKEN;
 
 const FIELD_CATERGORYID_NAME = "CATEGORYID"
@@ -108,8 +109,21 @@ for (const folder of commandFolders) {
 	}
 }
 
-client.once(Events.ClientReady, readyClient => {
+client.once(Events.ClientReady, async readyClient => {
 	console.log(`Ready! Logged in as ${readyClient.user.tag}`);
+
+	// Kalıcı ses bağlantısı: kayıtlı kanal varsa yeniden bağlan.
+	await persistentVoice.init(readyClient);
+});
+
+// Hedef ses kanalı silinirse otomatik yeniden bağlanmayı durdur.
+client.on(Events.ChannelDelete, channel => {
+	persistentVoice.handleChannelDelete(channel);
+});
+
+// Bot sunucudan atılırsa/ayrılırsa ses bağlantısını temizle.
+client.on(Events.GuildDelete, guild => {
+	persistentVoice.handleGuildDelete(guild);
 });
 
 client.on('voiceStateUpdate',
