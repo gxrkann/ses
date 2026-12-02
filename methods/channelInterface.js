@@ -13,28 +13,69 @@ const {
   PermissionFlagsBits,
 } = require('discord.js');
 const fs = require('node:fs');
+const path = require('node:path');
 const { channelOwners } = require('./channelowner');
 const { togglePrivate } = require('./private');
 const { waitingRoom } = require('./waitingRoom');
 
-const PANEL_TITLE = 'TempVoice Interface';
+const PANEL_TITLE = 'Zaira Voice';
+const LEGACY_PANEL_TITLE = 'TempVoice Interface';
+
+// Panel mesaj ID'si burada saklanır. Böylece her açılışta yeni mesaj atılmaz.
+const PANEL_STATE_FILE = process.env.PANELSTATEFILE || './globalserversettings/panel-state.json';
 
 const REGIONS = [
-  { name: 'Automatic', value: 'auto' },
-  { name: 'Brazil', value: 'brazil' },
+  { name: 'Otomatik', value: 'auto' },
+  { name: 'Brezilya', value: 'brazil' },
   { name: 'Hong Kong', value: 'hongkong' },
-  { name: 'India', value: 'india' },
-  { name: 'Japan', value: 'japan' },
+  { name: 'Hindistan', value: 'india' },
+  { name: 'Japonya', value: 'japan' },
   { name: 'Rotterdam', value: 'rotterdam' },
-  { name: 'Russia', value: 'russia' },
-  { name: 'Singapore', value: 'singapore' },
-  { name: 'South Africa', value: 'south-africa' },
-  { name: 'Sydney', value: 'sydney' },
-  { name: 'US Central', value: 'us-central' },
-  { name: 'US East', value: 'us-east' },
-  { name: 'US South', value: 'us-south' },
-  { name: 'US West', value: 'us-west' },
+  { name: 'Rusya', value: 'russia' },
+  { name: 'Singapur', value: 'singapore' },
+  { name: 'Güney Afrika', value: 'south-africa' },
+  { name: 'Sidney', value: 'sydney' },
+  { name: 'ABD Merkez', value: 'us-central' },
+  { name: 'ABD Doğu', value: 'us-east' },
+  { name: 'ABD Güney', value: 'us-south' },
+  { name: 'ABD Batı', value: 'us-west' },
 ];
+
+let panelState = null;
+
+function loadPanelState() {
+  if (panelState) return panelState;
+  panelState = { guilds: {} };
+  try {
+    if (fs.existsSync(PANEL_STATE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(PANEL_STATE_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object' && parsed.guilds) panelState = parsed;
+    }
+  } catch (error) {
+    console.error(`[Interface] Panel durum dosyasi okunamadi (${PANEL_STATE_FILE}):`, error.message);
+  }
+  return panelState;
+}
+
+function savePanelState() {
+  try {
+    fs.mkdirSync(path.dirname(PANEL_STATE_FILE), { recursive: true });
+    fs.writeFileSync(PANEL_STATE_FILE, JSON.stringify(panelState, null, 2), 'utf8');
+  } catch (error) {
+    console.error(`[Interface] Panel durum dosyasi yazilamadi (${PANEL_STATE_FILE}):`, error.message);
+  }
+}
+
+function getStoredPanel(guildId) {
+  const state = loadPanelState();
+  return state.guilds[guildId] || null;
+}
+
+function setStoredPanel(guildId, channelId, messageId) {
+  const state = loadPanelState();
+  state.guilds[guildId] = { channelId, messageId };
+  savePanelState();
+}
 
 function button(customId, emoji) {
   return new ButtonBuilder()
@@ -47,12 +88,12 @@ function buildPanel() {
   const embed = new EmbedBuilder()
     .setTitle(PANEL_TITLE)
     .setDescription(
-      '**This interface can be used to manage temporary voice channels.**\n' +
-      'More options are available with `/voice` commands.\n\n' +
-      '`NAME` `LIMIT` `PRIVACY` `WAITING ROOM` `CHAT`\n' +
-      '`TRUST` `UNTRUST` `INVITE` `KICK` `REGION`\n' +
-      '`BLOCK` `UNBLOCK` `CLAIM` `TRANSFER` `DELETE`\n\n' +
-      'Press the buttons below to use the interface'
+      'Geçici ses kanalını buradaki butonlarla kolayca yönetebilirsin.\n' +
+      'Daha fazla ayar için `/voice` komutlarını kullanabilirsin.\n\n' +
+      '`İsim` `Limit` `Gizlilik` `Bekleme Odası` `Sohbet`\n' +
+      '`Güvenilir` `Güven Kaldır` `Davet Et` `At` `Bölge`\n' +
+      '`Engelle` `Engel Kaldır` `Sahiplen` `Devret` `Sil`\n\n' +
+      'İşlem yapmak için aşağıdaki butonlara bas.'
     )
     .setColor('#2b2d31');
 
@@ -83,24 +124,75 @@ function buildPanel() {
   return { embeds: [embed], components: [row1, row2, row3] };
 }
 
+function isPanelMessage(message) {
+  return message.embeds.some(embed =>
+    embed.title === PANEL_TITLE || embed.title === LEGACY_PANEL_TITLE
+  );
+}
+
+/**
+ * Panel mesajını tekilleştirir.
+ * 1) Kayıtlı mesaj ID'si varsa onu düzenler.
+ * 2) Yoksa kanal geçmişinde botun panel mesajını arar, bulursa düzenler ve fazlaları siler.
+ * 3) Hiç yoksa yalnızca 1 yeni mesaj gönderir ve ID'sini kaydeder.
+ */
 async function sendPanel(channel, client) {
+  if (!channel || !channel.isTextBased() || !channel.messages) return null;
+  const guildId = channel.guild.id;
   const payload = buildPanel();
 
-  try {
-    const messages = await channel.messages.fetch({ limit: 25 });
-    const existing = messages.find(message =>
-      message.author.id === client.user.id &&
-      message.embeds.some(embed => embed.title === PANEL_TITLE)
-    );
-    if (existing) {
+  const stored = getStoredPanel(guildId);
+  if (stored && stored.channelId === channel.id && stored.messageId) {
+    const existing = await channel.messages.fetch(stored.messageId).catch(() => null);
+    if (existing && existing.author.id === client.user.id && isPanelMessage(existing)) {
       await existing.edit(payload);
       return existing;
     }
-  } catch (error) {
-    console.warn('[Interface] Mevcut panel aranamadi:', error.message);
   }
 
-  return channel.send(payload);
+  const messages = await channel.messages.fetch({ limit: 100 }).catch(() => null);
+  if (messages) {
+    const panels = [...messages.values()]
+      .filter(message => message.author.id === client.user.id && isPanelMessage(message))
+      .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+
+    if (panels.length > 0) {
+      const keep = panels[0];
+      await keep.edit(payload);
+      for (const duplicate of panels.slice(1)) {
+        await duplicate.delete().catch(() => {});
+      }
+      setStoredPanel(guildId, channel.id, keep.id);
+      return keep;
+    }
+  }
+
+  const sent = await channel.send(payload);
+  setStoredPanel(guildId, channel.id, sent.id);
+  return sent;
+}
+
+/**
+ * Bot açıldığında kayıtlı arayüz kanallarındaki paneli düzenler.
+ * Yeni mesaj göndermez; mesaj yoksa yalnızca bir tane oluşturur.
+ */
+async function ensurePanels(client) {
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const settings = readSettingsFile(guild.id);
+      if (!settings.interfaceChannelId) continue;
+
+      let channel = guild.channels.cache.get(settings.interfaceChannelId);
+      if (!channel) {
+        channel = await guild.channels.fetch(settings.interfaceChannelId).catch(() => null);
+      }
+      if (!channel || !channel.isTextBased()) continue;
+
+      await sendPanel(channel, client);
+    } catch (error) {
+      console.error(`[Interface] ${guild.id} paneli guncellenemedi:`, error.message);
+    }
+  }
 }
 
 function readSettingsFile(guildId) {
@@ -123,9 +215,9 @@ function readSettingsFile(guildId) {
 function getOwnedChannel(interaction) {
   const member = interaction.member;
   const channel = member && member.voice ? member.voice.channel : null;
-  if (!channel) return { error: 'Once bir ses kanalina girmelisin.' };
-  if (!channelOwners.has(channel.id)) return { error: 'Gecici bir kanalda olmalisin.' };
-  if (channelOwners.get(channel.id) !== member.id) return { error: 'Bu kanalin sahibi degilsin.' };
+  if (!channel) return { error: 'Önce bir ses kanalına girmelisin.' };
+  if (!channelOwners.has(channel.id)) return { error: 'Geçici bir kanalda olmalısın.' };
+  if (channelOwners.get(channel.id) !== member.id) return { error: 'Bu kanalın sahibi değilsin.' };
   return { channel, member };
 }
 
@@ -140,12 +232,12 @@ async function handleButton(interaction) {
   if (action === 'name') {
     const modal = new ModalBuilder()
       .setCustomId('tvmodal:name')
-      .setTitle('Kanal adini degistir')
+      .setTitle('Kanal adını değiştir')
       .addComponents(
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
             .setCustomId('value')
-            .setLabel('Yeni kanal adi')
+            .setLabel('Yeni kanal adı')
             .setStyle(TextInputStyle.Short)
             .setMaxLength(100)
             .setRequired(true)
@@ -157,12 +249,12 @@ async function handleButton(interaction) {
   if (action === 'limit') {
     const modal = new ModalBuilder()
       .setCustomId('tvmodal:limit')
-      .setTitle('Kullanici limiti')
+      .setTitle('Kullanıcı limiti')
       .addComponents(
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
             .setCustomId('value')
-            .setLabel('Limit (0-99, 0 = sinirsiz)')
+            .setLabel('Limit (0-99, 0 = sınırsız)')
             .setStyle(TextInputStyle.Short)
             .setMaxLength(2)
             .setRequired(true)
@@ -174,12 +266,12 @@ async function handleButton(interaction) {
   if (action === 'region') {
     const menu = new StringSelectMenuBuilder()
       .setCustomId('tvsel:region')
-      .setPlaceholder('Ses bolgesi sec')
+      .setPlaceholder('Ses bölgesi seç')
       .addOptions(REGIONS.map(region =>
         new StringSelectMenuOptionBuilder().setLabel(region.name).setValue(region.value)
       ));
     return interaction.reply({
-      content: 'Ses bolgesi sec:',
+      content: 'Ses bölgesi seç:',
       components: [new ActionRowBuilder().addComponents(menu)],
       ephemeral: true,
     });
@@ -188,11 +280,11 @@ async function handleButton(interaction) {
   if (['trust', 'untrust', 'invite', 'kick', 'block', 'unblock', 'transfer'].includes(action)) {
     const menu = new UserSelectMenuBuilder()
       .setCustomId(`tvsel:${action}`)
-      .setPlaceholder('Kullanici sec')
+      .setPlaceholder('Kullanıcı seç')
       .setMinValues(1)
       .setMaxValues(1);
     return interaction.reply({
-      content: `Islem icin kullanici sec (${action}):`,
+      content: 'Lütfen bir kullanıcı seç:',
       components: [new ActionRowBuilder().addComponents(menu)],
       ephemeral: true,
     });
@@ -202,20 +294,20 @@ async function handleButton(interaction) {
     const member = interaction.member;
     const channel = member && member.voice ? member.voice.channel : null;
     if (!channel || !channelOwners.has(channel.id)) {
-      return errorReply(interaction, 'Gecici bir ses kanalinda olmalisin.');
+      return errorReply(interaction, 'Geçici bir ses kanalında olmalısın.');
     }
     const ownerId = channelOwners.get(channel.id);
     if (ownerId === member.id) {
       return errorReply(interaction, 'Bu kanal zaten senin.');
     }
     if (channel.members.has(ownerId)) {
-      return errorReply(interaction, 'Kanal sahibi hala kanalda.');
+      return errorReply(interaction, 'Kanal sahibi hâlâ kanalda.');
     }
     channelOwners.set(channel.id, member.id);
     await channel.permissionOverwrites.edit(member, {
       Connect: true, ViewChannel: true, Speak: true, ManageChannels: true,
     });
-    return errorReply(interaction, 'Kanal sahipligi sana gecti.');
+    return errorReply(interaction, 'Kanal sahipliği sana geçti.');
   }
 
   const owned = getOwnedChannel(interaction);
@@ -227,12 +319,12 @@ async function handleButton(interaction) {
       await channel.permissionOverwrites.delete(interaction.guild.roles.everyone);
       await channel.permissionOverwrites.edit(member, { ViewChannel: true });
       togglePrivate.set(channel.id, 0);
-      return errorReply(interaction, 'Kanal herkese acik hale getirildi.');
+      return errorReply(interaction, 'Kanal herkese açık hâle getirildi.');
     }
     await channel.permissionOverwrites.edit(interaction.guild.roles.everyone, { Connect: false, ViewChannel: false });
     await channel.permissionOverwrites.edit(member, { Connect: true, ViewChannel: true });
     togglePrivate.set(channel.id, 1);
-    return errorReply(interaction, 'Kanal gizli hale getirildi.');
+    return errorReply(interaction, 'Kanal gizli hâle getirildi.');
   }
 
   if (action === 'waitingroom') {
@@ -244,12 +336,12 @@ async function handleButton(interaction) {
       waitingRoom.delete(channel.id);
       await channel.permissionOverwrites.delete(interaction.guild.roles.everyone);
       await channel.permissionOverwrites.edit(member, { ViewChannel: true });
-      return errorReply(interaction, 'Bekleme odasi kaldirildi.');
+      return errorReply(interaction, 'Bekleme odası kaldırıldı.');
     }
 
     const settings = readSettingsFile(interaction.guild.id);
     const room = await interaction.guild.channels.create({
-      name: `${member.user.username}'s Waiting Room`,
+      name: `${member.user.username} Bekleme Odası`,
       type: ChannelType.GuildVoice,
       parent: settings.category || channel.parentId || null,
       position: Math.max(0, (channel.rawPosition || 0) - 1),
@@ -258,7 +350,7 @@ async function handleButton(interaction) {
     await channel.permissionOverwrites.edit(interaction.guild.roles.everyone, { Connect: false });
     await channel.permissionOverwrites.edit(member, { Connect: true });
     await channel.permissionOverwrites.edit(interaction.client.user, { Connect: true, ViewChannel: true });
-    return errorReply(interaction, 'Bekleme odasi olusturuldu.');
+    return errorReply(interaction, 'Bekleme odası oluşturuldu.');
   }
 
   if (action === 'chat') {
@@ -267,7 +359,7 @@ async function handleButton(interaction) {
     await channel.permissionOverwrites.edit(interaction.guild.roles.everyone, {
       SendMessages: denied ? null : false,
     });
-    return errorReply(interaction, denied ? 'Kanal sohbeti acildi.' : 'Kanal sohbeti kapatildi.');
+    return errorReply(interaction, denied ? 'Kanal sohbeti açıldı.' : 'Kanal sohbeti kapatıldı.');
   }
 
   if (action === 'delete') {
@@ -289,7 +381,7 @@ async function handleSelect(interaction) {
     const value = interaction.values[0];
     await owned.channel.setRTCRegion(value === 'auto' ? null : value).catch(() => {});
     return interaction.update({
-      content: value === 'auto' ? 'Bolge otomatik yapildi.' : `Bolge ayarlandi: ${value}`,
+      content: value === 'auto' ? 'Bölge otomatik yapıldı.' : `Bölge ayarlandı: ${value}`,
       components: [],
     });
   }
@@ -297,42 +389,42 @@ async function handleSelect(interaction) {
   const owned = getOwnedChannel(interaction);
   if (owned.error) return interaction.update({ content: owned.error, components: [] });
 
-  const { channel, member } = owned;
+  const { channel } = owned;
   const targetId = interaction.values[0];
   const target = await interaction.guild.members.fetch(targetId).catch(() => null);
-  if (!target) return interaction.update({ content: 'Kullanici bulunamadi.', components: [] });
-  if (target.id === interaction.user.id) return interaction.update({ content: 'Kendini secmemelisin.', components: [] });
-  if (target.id === interaction.client.user.id) return interaction.update({ content: 'Beni secmemelisin.', components: [] });
+  if (!target) return interaction.update({ content: 'Kullanıcı bulunamadı.', components: [] });
+  if (target.id === interaction.user.id) return interaction.update({ content: 'Kendini seçmemelisin.', components: [] });
+  if (target.id === interaction.client.user.id) return interaction.update({ content: 'Beni seçmemelisin.', components: [] });
 
   if (action === 'trust') {
     await channel.permissionOverwrites.edit(target, { Connect: true, ViewChannel: true, Speak: true });
     if (target.voice.channel && waitingRoom.get(channel.id) === target.voice.channel.id) {
       await target.voice.setChannel(channel).catch(() => {});
     }
-    return interaction.update({ content: `${target} kanala guvenildi.`, components: [] });
+    return interaction.update({ content: `${target} kanal için güvenilir olarak işaretlendi.`, components: [] });
   }
 
   if (action === 'untrust') {
     await channel.permissionOverwrites.delete(target);
-    return interaction.update({ content: `${target} icin guven kaldirildi.`, components: [] });
+    return interaction.update({ content: `${target} için güven kaldırıldı.`, components: [] });
   }
 
   if (action === 'invite') {
     await channel.permissionOverwrites.edit(target, { Connect: true, ViewChannel: true, Speak: true });
     const invite = await channel.createInvite({ maxAge: 3600, maxUses: 1, unique: true }).catch(() => null);
     if (invite) {
-      await target.send(`**${interaction.guild.name}** sunucusunda bir ses kanalina davet edildin: ${invite.url}`).catch(() => {});
+      await target.send(`**${interaction.guild.name}** sunucusunda bir ses kanalına davet edildin: ${invite.url}`).catch(() => {});
       return interaction.update({ content: `${target} davet edildi.`, components: [] });
     }
-    return interaction.update({ content: `${target} kanala eklendi (davet olusturulamadi).`, components: [] });
+    return interaction.update({ content: `${target} kanala eklendi (davet oluşturulamadı).`, components: [] });
   }
 
   if (action === 'kick') {
     if (!target.voice.channel || target.voice.channel.id !== channel.id) {
-      return interaction.update({ content: `${target} kanalda degil.`, components: [] });
+      return interaction.update({ content: `${target} kanalda değil.`, components: [] });
     }
     await target.voice.disconnect().catch(() => {});
-    return interaction.update({ content: `${target} kanaldan atildi.`, components: [] });
+    return interaction.update({ content: `${target} kanaldan atıldı.`, components: [] });
   }
 
   if (action === 'block') {
@@ -340,23 +432,23 @@ async function handleSelect(interaction) {
     if (target.voice.channel && target.voice.channel.id === channel.id) {
       await target.voice.disconnect().catch(() => {});
     }
-    return interaction.update({ content: `${target} kanaldan yasaklandi.`, components: [] });
+    return interaction.update({ content: `${target} kanaldan engellendi.`, components: [] });
   }
 
   if (action === 'unblock') {
     await channel.permissionOverwrites.delete(target);
-    return interaction.update({ content: `${target} icin yasak kaldirildi.`, components: [] });
+    return interaction.update({ content: `${target} için engel kaldırıldı.`, components: [] });
   }
 
   if (action === 'transfer') {
     if (!target.voice.channel || target.voice.channel.id !== channel.id) {
-      return interaction.update({ content: `${target} kanalda degil.`, components: [] });
+      return interaction.update({ content: `${target} kanalda değil.`, components: [] });
     }
     channelOwners.set(channel.id, target.id);
     await channel.permissionOverwrites.edit(target, {
       Connect: true, ViewChannel: true, Speak: true, ManageChannels: true,
     });
-    return interaction.update({ content: `Kanal sahipligi ${target} kullanicisina devredildi.`, components: [] });
+    return interaction.update({ content: `Kanal sahipliği ${target} kullanıcısına devredildi.`, components: [] });
   }
 }
 
@@ -370,18 +462,18 @@ async function handleModal(interaction) {
   const value = interaction.fields.getTextInputValue('value').trim();
 
   if (action === 'name') {
-    if (!value) return errorReply(interaction, 'Kanal adi bos olamaz.');
+    if (!value) return errorReply(interaction, 'Kanal adı boş olamaz.');
     await owned.channel.setName(value.slice(0, 100));
-    return errorReply(interaction, `Kanal adi "${value.slice(0, 100)}" olarak degistirildi.`);
+    return errorReply(interaction, `Kanal adı "${value.slice(0, 100)}" olarak değiştirildi.`);
   }
 
   if (action === 'limit') {
     const limit = Number.parseInt(value, 10);
     if (!Number.isInteger(limit) || limit < 0 || limit > 99) {
-      return errorReply(interaction, 'Limit 0 ile 99 arasinda olmali.');
+      return errorReply(interaction, 'Limit 0 ile 99 arasında olmalı.');
     }
     await owned.channel.setUserLimit(limit);
-    return errorReply(interaction, limit === 0 ? 'Limit kaldirildi (sinirsiz).' : `Limit ${limit} olarak ayarlandi.`);
+    return errorReply(interaction, limit === 0 ? 'Limit kaldırıldı (sınırsız).' : `Limit ${limit} olarak ayarlandı.`);
   }
 }
 
@@ -391,9 +483,9 @@ async function handleInteraction(interaction) {
     if (interaction.isUserSelectMenu() || interaction.isStringSelectMenu()) return await handleSelect(interaction);
     if (interaction.isModalSubmit()) return await handleModal(interaction);
   } catch (error) {
-    console.error('[Interface] Islem hatasi:', error);
+    console.error('[Interface] İşlem hatası:', error);
     if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
-      await interaction.reply({ content: 'Bir hata olustu.', ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: 'Bir hata oluştu.', ephemeral: true }).catch(() => {});
     }
   }
 }
@@ -401,6 +493,8 @@ async function handleInteraction(interaction) {
 module.exports = {
   buildPanel,
   sendPanel,
+  ensurePanels,
   handleInteraction,
   PANEL_TITLE,
+  PANEL_STATE_FILE,
 };

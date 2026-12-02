@@ -65,3 +65,22 @@ Running `/setup` creates a category with:
 The interface panel has buttons for: name, limit, privacy, waiting room, chat,
 trust/untrust, invite, kick, region, block/unblock, claim, transfer and delete.
 All actions apply to the temporary voice channel the user is currently in.
+
+#### Single panel message
+
+The panel is never posted twice. Its message ID is stored per guild in
+`PANELSTATEFILE` (default `./globalserversettings/panel-state.json`):
+
+```json
+{
+  "guilds": {
+    "<guild-id>": { "channelId": "<channel-id>", "messageId": "<message-id>" }
+  }
+}
+```
+
+On every `/setup`, restart or panel refresh the bot edits that stored message.
+If the ID is missing it searches the channel history, keeps the newest panel
+and deletes duplicates, then saves the ID. Only when no panel exists at all does
+it send a single new message.
+

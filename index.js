@@ -121,6 +121,10 @@ client.once(Events.ClientReady, async readyClient => {
 
 	// Kalıcı ses bağlantısı: kayıtlı kanal varsa yeniden bağlan.
 	await persistentVoice.init(readyClient);
+
+	// Arayüz paneli: yeni mesaj göndermeden mevcut paneli günceller.
+	// Panel yoksa kanal başına yalnızca 1 mesaj oluşturur.
+	await channelInterface.ensurePanels(readyClient);
 });
 
 // Hedef ses kanalı silinirse otomatik yeniden bağlanmayı durdur.
