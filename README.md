@@ -54,3 +54,14 @@ in `.env` to define a default channel that is used on startup.
 
 > Do not use the temporary "create" channel as the persistent target; otherwise
 > the bot triggers the temporary-channel creation flow. Pick a dedicated channel.
+
+### Interface Panel
+
+Running `/setup` creates a category with:
+
+- `#✨・interface` – a read-only text channel that holds the control panel.
+- `➕ Creator Channel` – users join this voice channel to get their own temporary channel.
+
+The interface panel has buttons for: name, limit, privacy, waiting room, chat,
+trust/untrust, invite, kick, region, block/unblock, claim, transfer and delete.
+All actions apply to the temporary voice channel the user is currently in.

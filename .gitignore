@@ -133,4 +133,5 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-*.dbglobalserversettings/settings.json
+*.db
+globalserversettings/settings.json

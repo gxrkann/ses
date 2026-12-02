@@ -22,10 +22,6 @@ module.exports = {
                     { name: '/limit', value: 'limit' },
                     { name: '/private', value: 'private' },
                     { name: '/rename', value: 'rename' },
-                    { name: '/ban', value: 'ban' },
-                    { name: '/unban', value: 'unban' },
-                    { name: '/kick', value: 'kick' },
-                    { name: '/transferownership', value: 'transferownership' },
         )),
     async execute(interaction) {
         const command = interaction.options.getString("command");
@@ -71,22 +67,6 @@ module.exports = {
                 return interaction.reply({ content: 'The rename command allows you to rename the voice channel.', ephemeral: true });
             }
 
-            if (command == "ban") {
-                return interaction.reply({ content: 'The ban command allows you to ban a user from the voice channel.', ephemeral: true });
-            }
-
-            if (command == "unban") {
-                return interaction.reply({ content: 'The unban command allows you to unban a user from the voice channel.', ephemeral: true });
-            }
-
-            if (command == "kick") {
-                return interaction.reply({ content: 'The kick command allows you to kick a user from the voice channel.', ephemeral: true });
-            }
-
-            if (command == "transferownership") {
-                return interaction.reply({ content: 'The transferownership command allows you to transfer ownership of the voice channel to another user.', ephemeral: true });
-            }
-    
         } catch (error) {
           await interaction.reply({ content:`There was an error while using the command.`, ephemeral: true });
           console.log(error);

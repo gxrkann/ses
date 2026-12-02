@@ -11,6 +11,7 @@ const { channel } = require('node:diagnostics_channel');
 const { waitingRoom } = require('./methods/waitingRoom');
 const Settings  = require('./Settings');
 const persistentVoice = require('./methods/persistentVoice');
+const channelInterface = require('./methods/channelInterface');
 const token = process.env.DISCORD_TOKEN;
 
 if (!token) {
@@ -249,7 +250,7 @@ client.on('voiceStateUpdate',
 
 							const embed = new EmbedBuilder()
 								.setTitle("✏️ **Control your temporary channel**")
-								.setDescription("**Use the following buttons to modify the channel's settings or various slash commands to control how the channel works.\n\nYou can use commands such as:\n\nUtility Commands:\n`/rename`\n`/lock`\n`/private`\n`/bitrate`\n`/trust`\n`/limit`\n`/region`\n`/waitingroom`\n\nModeration Comamnds:\n`/ban`- To ban a user from your channel\n`/unban` - To unban a user from your channel\n`/kick` - Remove a user from the channel without banning\n`/owner` - Change the owner of the channel (requires you to own the said channel.\n\n **")
+								.setDescription("**Use the interface panel or the buttons below to manage this temporary channel.\n\nYou can also use:\n`/rename`\n`/lock`\n`/private`\n`/bitrate`\n`/trust`\n`/limit`\n`/region`\n`/waitingroom`\n`/claim`\n\n **")
 								.setColor("#f5cc00")
 								.setTimestamp();
 
@@ -273,7 +274,9 @@ client.on('voiceStateUpdate',
 );
 
 client.on(Events.InteractionCreate, async interaction => {
-	if (!interaction.isChatInputCommand()) return;
+	if (!interaction.isChatInputCommand()) {
+		return channelInterface.handleInteraction(interaction);
+	}
 	const command = client.commands.get(interaction.commandName);
 
 	//TODO Add a check for the command to see if it is a button press
