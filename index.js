@@ -12,6 +12,7 @@ const { waitingRoom } = require('./methods/waitingRoom');
 const Settings  = require('./Settings');
 const persistentVoice = require('./methods/persistentVoice');
 const channelInterface = require('./methods/channelInterface');
+const activityStatus = require('./methods/activityStatus');
 const token = process.env.DISCORD_TOKEN;
 
 if (!token) {
@@ -121,6 +122,9 @@ client.once(Events.ClientReady, async readyClient => {
 
 	// Kalıcı ses bağlantısı: kayıtlı kanal varsa yeniden bağlan.
 	await persistentVoice.init(readyClient);
+
+	// Kayıtlı bot durumu (Oynuyor/Dinliyor...) varsa geri yükle.
+	activityStatus.init(readyClient);
 
 	// Arayüz paneli: yeni mesaj göndermeden mevcut paneli günceller.
 	// Panel yoksa kanal başına yalnızca 1 mesaj oluşturur.

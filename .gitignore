@@ -46,6 +46,7 @@ globalserversettings/permvoice/
 globalserversettings/setupsettings/
 globalserversettings/voice-state.json
 globalserversettings/panel-state.json
+globalserversettings/activity.json
 
 # Snowpack dependency directory (https://snowpack.dev/)
 web_modules/

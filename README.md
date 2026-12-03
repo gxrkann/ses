@@ -84,3 +84,28 @@ If the ID is missing it searches the channel history, keeps the newest panel
 and deletes duplicates, then saves the ID. Only when no panel exists at all does
 it send a single new message.
 
+### Bot Activity (`/activity`)
+
+Bot owner only. Changes the "Playing / Listening / Watching / Competing /
+Streaming" line under the bot's name.
+
+| Command | What it does |
+| --- | --- |
+| `/activity ayarla tür:<type> metin:<text> [durum] [yayın]` | Sets the activity. `tür`: Oynuyor, Dinliyor, İzliyor, Yarışıyor, Yayında. `durum`: online, idle, dnd, invisible. `yayın` is only used for the Yayında type. |
+| `/activity kapat` | Removes the activity text. |
+| `/activity durum` | Shows the currently saved activity. |
+
+The activity is saved to `ACTIVITYFILE` (default
+`./globalserversettings/activity.json`) and restored automatically when the bot
+restarts:
+
+```json
+{
+  "type": "oynuyor",
+  "text": "Zaira Voice",
+  "status": "online",
+  "url": null
+}
+```
+
+

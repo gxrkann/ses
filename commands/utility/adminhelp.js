@@ -14,7 +14,8 @@ module.exports = {
                 .addChoices(
                     { name: '/help', value: 'help' },
                     { name: 'permvoice', value: 'permvoice' },
-                    { name: 'setup', value: 'setup' }
+                    { name: 'setup', value: 'setup' },
+                    { name: 'activity', value: 'activity' }
         ))
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
     async execute(interaction) {
@@ -31,6 +32,10 @@ module.exports = {
 
             if (command == "setup") {
                 return interaction.reply({ content: 'The setup command allows you to setup the bot in your server. If a voice or category is not specified, the bot will handle it automatically', ephemeral: true });
+            }
+
+            if (command == "activity") {
+                return interaction.reply({ content: 'The activity command lets the bot owner set the bot status line (Playing/Listening/Watching/Competing/Streaming), change the online status, or clear it with /activity kapat.', ephemeral: true });
             }
 
         } catch (error) {
