@@ -114,7 +114,8 @@ function setActivity(client, { type, text, status, url }) {
   const cleanText = String(text || '').trim();
   if (!cleanText) throw new Error('Durum metni boş olamaz.');
   if (cleanText.length > 128) throw new Error('Durum metni en fazla 128 karakter olabilir.');
-  if (!TYPES[type]) throw new Error('Geçersiz durum türü.');
+  // ActivityType.Playing 0 olduğu için "!TYPES[type]" yanlış sonuç verir.
+  if (!Object.prototype.hasOwnProperty.call(TYPES, type)) throw new Error('Geçersiz durum türü.');
   if (status && !STATUSES.includes(status)) throw new Error('Geçersiz çevrimiçi durumu.');
 
   if (TYPES[type] === ActivityType.Streaming && url && !isValidStreamUrl(url)) {
