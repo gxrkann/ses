@@ -22,6 +22,8 @@ const STATUS_CHOICES = [
 
 module.exports = {
   category: 'moderatoronly',
+  // Bu komut sunucuya özel kaydedilir, böylece Discord'da anında görünür.
+  notglobal: [],
   data: new SlashCommandBuilder()
     .setName('activity')
     .setDescription('Botun durumunu (Oynuyor/Dinliyor/İzliyor...) ayarlar.')
